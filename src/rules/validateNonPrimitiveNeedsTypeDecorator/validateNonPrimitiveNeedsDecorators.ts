@@ -30,6 +30,12 @@ const rule = createRule<
 >({
     name: "validated-non-primitive-property-needs-type-decorator",
     meta: {
+        defaultOptions: [
+            {
+                additionalTypeDecorators: new Array<string>(),
+                additionalCustomValidatorDecorators: new Array<string>(),
+            },
+        ] as ValidateNonPrimitivePropertyTypeDecoratorOptions,
         docs: {
             description:
                 "A non-primitive property with validation should probably use a @Type decorator",
@@ -71,12 +77,6 @@ const rule = createRule<
         hasSuggestions: true,
         type: "suggestion",
     },
-    defaultOptions: [
-        {
-            additionalTypeDecorators: new Array<string>(),
-            additionalCustomValidatorDecorators: new Array<string>(),
-        },
-    ] as ValidateNonPrimitivePropertyTypeDecoratorOptions,
 
     create(context) {
         const {additionalTypeDecorators, additionalCustomValidatorDecorators} =
@@ -89,6 +89,7 @@ const rule = createRule<
         const typeChecker = parserServices.program.getTypeChecker();
         return {
             PropertyDefinition(node: TSESTree.PropertyDefinition): void {
+                if (!node.decorators.length) return;
                 // if it's an array get the element type
                 let mainType: AST_NODE_TYPES | undefined;
                 const isAnArray =

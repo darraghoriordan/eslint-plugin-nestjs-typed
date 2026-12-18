@@ -1,15 +1,9 @@
-import {TSESLint, TSESTree} from "@typescript-eslint/utils";
+import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
 import {parse} from "@typescript-eslint/typescript-estree";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore
-import * as unambiguous from "eslint-module-utils/unambiguous";
-import fs from "fs";
-import {
-    NestProvidedFilePath,
-    NestProvidedInjectablesMap,
-} from "./models/NestProvidedInjectablesMap.js";
-import {nestModuleAstParser} from "./nestModuleAstParser.js";
-import {nestProviderAstParser} from "./nestProviderAstParser.js";
+import fs from "node:fs";
+import {NestProvidedInjectablesMap} from "./models/NestProvidedInjectablesMap.js";
+import {collectModule} from "./nestModuleAstParser.js";
+import {collectProvider} from "./nestProviderAstParser.js";
 
 const implementsForInjectablesThatAreNotProvided = new Set([
     "CanActivate", //(isAGuard)
@@ -18,64 +12,28 @@ const implementsForInjectablesThatAreNotProvided = new Set([
     "NestMiddleware", //(isMiddleware)
 ]);
 const NestProvidedInjectableMapper = {
-    detectDirectoryToScanForFiles(
-        sourceGlob: string | string[] | undefined,
-        currentWorkingDirectory: string
-    ): string[] {
-        if (sourceGlob && typeof sourceGlob === "string") {
-            return [sourceGlob];
+    scanFile(filename: string): NestProvidedInjectablesMap | null | undefined {
+        try {
+            const text = fs.readFileSync(filename, "utf8");
+            // An identifier may contain unicode escapes. Parse those files conservatively.
+            if (
+                !text.includes("Module") &&
+                !text.includes("provide") &&
+                !text.includes("\\u")
+            )
+                return null;
+            const ast = parse(text, {filePath: filename});
+            return (
+                this.mapAllProvidedInjectablesInModuleOrProviderFile(
+                    ast,
+                    filename
+                )?.[1] ?? null
+            );
+        } catch {
+            // Unreadable or temporarily invalid source makes absence inconclusive.
+            return undefined;
         }
-
-        if (sourceGlob && Array.isArray(sourceGlob)) {
-            return sourceGlob;
-        }
-        console.debug(
-            "Injectables should be provided is using cwd for scanning. Consider configuring it in eslintrc.",
-            {currentWorkingDirectory}
-        );
-        return [currentWorkingDirectory];
     },
-    parseFileList(
-        files: {
-            ignored: boolean;
-            filename: string;
-        }[],
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars, @typescript-eslint/naming-convention
-        _context: Readonly<TSESLint.RuleContext<never, any>>
-    ): Map<string, NestProvidedInjectablesMap> {
-        const moduleMaps = new Map<string, NestProvidedInjectablesMap>();
-        files
-            .map((f) => {
-                const fileContents =
-                    NestProvidedInjectableMapper.readFileContents(f.filename);
-
-                // Metadata scanning needs node structure only, so skip ESLint scope analysis.
-                const fileAstString = parse(fileContents, {
-                    filePath: f.filename,
-                });
-
-                const result: [string, NestProvidedInjectablesMap] | null =
-                    NestProvidedInjectableMapper.mapAllProvidedInjectablesInModuleOrProviderFile(
-                        fileAstString,
-                        f.filename
-                    );
-                return result;
-            })
-            // eslint-disable-next-line @typescript-eslint/unbound-method
-            .filter(NestProvidedInjectableMapper.notEmpty)
-            .forEach((m) => moduleMaps.set(m[0], m[1]));
-
-        return moduleMaps;
-    },
-    notEmpty<TValue>(value: TValue | null): value is TValue {
-        if (value === null || value === undefined) return false;
-        return true;
-    },
-
-    readFileContents(path: string): string {
-        return fs.readFileSync(path, {encoding: "utf8"});
-    },
-
     isNestInjectableThatIsNeverProvided(
         node: TSESTree.ClassDeclaration
     ): boolean {
@@ -95,57 +53,46 @@ const NestProvidedInjectableMapper = {
         ast: TSESTree.Program,
         path: string
     ): [string, NestProvidedInjectablesMap] | null {
-        try {
-            if (!unambiguous.isModule(ast)) {
-                return null;
+        const result = new NestProvidedInjectablesMap(new Set(), new Set());
+        for (const statement of ast.body) {
+            const isExported =
+                statement.type === AST_NODE_TYPES.ExportNamedDeclaration ||
+                statement.type === AST_NODE_TYPES.ExportDefaultDeclaration;
+            const declaration = isExported ? statement.declaration : statement;
+            if (declaration?.type === AST_NODE_TYPES.ClassDeclaration) {
+                collectModule(declaration, result);
+            } else if (
+                isExported &&
+                declaration?.type === AST_NODE_TYPES.VariableDeclaration
+            ) {
+                for (const variable of declaration.declarations) {
+                    const init = variable.init;
+                    const value =
+                        init?.type === AST_NODE_TYPES.TSSatisfiesExpression ||
+                        init?.type === AST_NODE_TYPES.TSAsExpression
+                            ? init.expression
+                            : init;
+                    if (value?.type === AST_NODE_TYPES.ObjectExpression)
+                        collectProvider(value, result.providers);
+                }
             }
-            // This does too much and should probably be split up
-            // i also assume you would never have multiple of providers, controllers or modules in a file
-            // dangerous assumption i guess. i have never seen this done before though.
-
-            // set up the response model
-            let moduleFileListOfControllersAndProviders:
-                [NestProvidedFilePath, NestProvidedInjectablesMap] | null =
-                null;
-
-            // Is this a module?
-            const foundNestModuleClass =
-                nestModuleAstParser.findNestModuleClass(ast);
-
-            if (foundNestModuleClass) {
-                moduleFileListOfControllersAndProviders =
-                    nestModuleAstParser.mapNestModuleDecorator(
-                        foundNestModuleClass,
-                        path
-                    );
-                return moduleFileListOfControllersAndProviders;
-            }
-
-            // or is this a custom provider that would provide an instance of the class?
-            // if it is we map the identifier it "provide"s. This will only work if it's an identifier
-            // it can't be provider for a string literal "provide".
-
-            const foundProviderDeclaration =
-                nestProviderAstParser.findNestProviderVariableDeclaration(ast);
-
-            const provideProperty = nestProviderAstParser.findProvideProperty(
-                foundProviderDeclaration,
-                "provide"
-            );
-            if (provideProperty) {
-                moduleFileListOfControllersAndProviders =
-                    nestProviderAstParser.mapNestProviderObject(
-                        provideProperty,
-                        path
-                    );
-            }
-            return moduleFileListOfControllersAndProviders;
-        } catch (error) {
-            console.error("parse error:", path, error);
-            // m.errors.push(error);
-            // return m; // can't continue
-            return null;
         }
+        if (!result.controllers.size && !result.providers.size) return null;
+        for (const statement of ast.body) {
+            if (statement.type !== AST_NODE_TYPES.ImportDeclaration) continue;
+            for (const specifier of statement.specifiers) {
+                if (
+                    specifier.type !== AST_NODE_TYPES.ImportSpecifier ||
+                    specifier.imported.type !== AST_NODE_TYPES.Identifier
+                )
+                    continue;
+                for (const names of [result.providers, result.controllers]) {
+                    if (names.delete(specifier.local.name))
+                        names.add(specifier.imported.name);
+                }
+            }
+        }
+        return [path, result];
     },
 };
 

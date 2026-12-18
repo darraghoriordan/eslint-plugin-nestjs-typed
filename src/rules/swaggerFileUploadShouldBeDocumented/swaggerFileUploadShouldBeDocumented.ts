@@ -1,3 +1,4 @@
+import {httpMethodDecoratorNames} from "../../utils/decorators.js";
 import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 import {
@@ -10,17 +11,6 @@ export type SwaggerFileUploadShouldBeDocumentedOptions = [
     {
         additionalSwaggerDecorators: string[];
     },
-];
-
-const httpMethodDecoratorNames = [
-    "Get",
-    "Post",
-    "Put",
-    "Delete",
-    "Patch",
-    "Options",
-    "Head",
-    "All",
 ];
 
 const hasMultipartConsumesDecorator = (
@@ -46,6 +36,7 @@ const rule = createRule<
 >({
     name: "swagger-file-upload-should-be-documented",
     meta: {
+        defaultOptions: [{additionalSwaggerDecorators: []}],
         docs: {
             description:
                 "Requires Swagger file-upload endpoints to declare multipart consumption and an API body schema.",
@@ -74,7 +65,6 @@ const rule = createRule<
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [{additionalSwaggerDecorators: []}],
     create(context) {
         const {additionalSwaggerDecorators} = context.options[0] ?? {
             additionalSwaggerDecorators: [],

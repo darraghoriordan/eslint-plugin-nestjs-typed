@@ -1,18 +1,12 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
-import {TSESTree, TSESLint} from "@typescript-eslint/utils";
+import {TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
-// import FileEnumeratorWrapper from "../../utils/files/fileEnumerationWrapper";
-import NestProvidedInjectableMapper from "../../utils/nestModules/nestProvidedInjectableMapper.js";
-import {NestProvidedInjectablesMap} from "../../utils/nestModules/models/NestProvidedInjectablesMap.js";
+import mapper from "../../utils/nestModules/nestProvidedInjectableMapper.js";
+import {RegistrationIndex} from "../../utils/nestModules/registrationIndex.js";
 import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
 import {JSONSchema4TypeName} from "@typescript-eslint/utils/json-schema";
-import {RuleContext} from "@typescript-eslint/utils/ts-eslint";
-import FileEnumeratorWrapper from "../../utils/files/customFileEnumeratorWrapper.js";
+import {FileEnumerator} from "../../utils/files/customFileEnumeratorWrapper.js";
 
-const moduleMappingsCache = new Map<
-    string,
-    Map<string, NestProvidedInjectablesMap>
->();
+const indexes = new Map<string, RegistrationIndex>();
 
 type Options = [
     {
@@ -21,104 +15,6 @@ type Options = [
     },
 ];
 
-const findModuleMappingsContaining = (
-    className: string,
-    propertyName: "controllers" | "providers",
-    nestModuleMap: Map<string, NestProvidedInjectablesMap>
-): boolean => {
-    for (const entry of nestModuleMap.values()) {
-        if (entry[propertyName].has(className)) {
-            return true;
-        }
-    }
-
-    return false;
-};
-const checkNode = (
-    // super fragile types but whatevs
-    node: TSESTree.ClassDeclaration,
-    decoratorName: "Injectable" | "Controller",
-    propertyName: "controllers" | "providers",
-    messageId: "injectableInModule" | "controllersInModule",
-    context: Readonly<
-        TSESLint.RuleContext<
-            "injectableInModule" | "controllersInModule",
-            Options
-        >
-    >,
-    nestModuleMap: Map<string, NestProvidedInjectablesMap>
-) => {
-    if (
-        NestProvidedInjectableMapper.isNestInjectableThatIsNeverProvided(node)
-    ) {
-        return;
-    }
-    if (typedTokenHelpers.nodeHasDecoratorsNamed(node, [decoratorName])) {
-        const name = node.id?.name;
-        if (!name) {
-            return;
-        }
-        const isInModule = findModuleMappingsContaining(
-            name,
-            propertyName,
-            nestModuleMap
-        );
-
-        if (isInModule) {
-            return;
-        }
-        // couldn't find map so error
-        context.report({
-            node: node,
-            messageId: messageId,
-            data: {
-                numberOfReferences: 0,
-                refLocations: "",
-                name: name,
-            },
-        });
-    }
-};
-
-function getModuleMappings(
-    sourcePaths: string[],
-    filterFromPaths: string[],
-    context: Readonly<TSESLint.RuleContext<never, Options>>
-): Map<string, NestProvidedInjectablesMap> {
-    const currentWorkingDirectory = process.cwd();
-    const mappedSourceDirectory =
-        NestProvidedInjectableMapper.detectDirectoryToScanForFiles(
-            sourcePaths,
-            currentWorkingDirectory
-        );
-
-    const cacheKey = JSON.stringify({
-        currentWorkingDirectory,
-        sourcePaths: [...mappedSourceDirectory].sort(),
-        filterFromPaths: [...filterFromPaths].sort(),
-    });
-    const cached = moduleMappingsCache.get(cacheKey);
-
-    if (cached) {
-        return cached;
-    }
-
-    const listOfPotentialNestModuleFiles = FileEnumeratorWrapper.enumerateFiles(
-        {
-            sourceGlobs: mappedSourceDirectory,
-            extensions: [".ts"],
-            filterFromPaths,
-        }
-    );
-
-    const mappings = NestProvidedInjectableMapper.parseFileList(
-        listOfPotentialNestModuleFiles,
-        context
-    );
-    moduleMappingsCache.set(cacheKey, mappings);
-
-    return mappings;
-}
 const defaultOptions = [
     {
         src: ["src/**/*.ts"],
@@ -128,12 +24,16 @@ const defaultOptions = [
 const rule = createRule<Options, "injectableInModule" | "controllersInModule">({
     name: "injectable-should-be-provided",
     meta: {
+        defaultOptions,
         docs: {
-            description: "Public api methods should have documentation",
+            description:
+                "Require injectable classes and controllers to be registered in a Nest module",
         },
         messages: {
-            injectableInModule: `Expected Injectable "{{name}}" to be referenced in at least 1 module's providers array, but found {{numberOfReferences}} references ({{refLocations}}). If you added it already but this error still shows in your editor, please change one character in the injectable file to poke your eslint plugin.`,
-            controllersInModule: `Expected Controller "{{name}}" to be referenced in at least 1 module's controllers array, but found {{numberOfReferences}} references ({{refLocations}}). If you added it already but this error still shows in your editor, please change one character in the controller file to poke your eslint plugin.`,
+            injectableInModule:
+                'Injectable "{{name}}" has no provider registration in the configured source files.',
+            controllersInModule:
+                'Controller "{{name}}" is missing from the controllers array of every scanned module.',
         },
         schema: [
             {
@@ -165,63 +65,51 @@ const rule = createRule<Options, "injectableInModule" | "controllersInModule">({
         ],
         type: "problem",
     },
-    defaultOptions: defaultOptions,
 
-    create(contextWithoutDefaults) {
-        // @ts-ignore
-
-        const context =
-            contextWithoutDefaults.options &&
-            contextWithoutDefaults.options.length > 0
-                ? contextWithoutDefaults
-                : // only apply the defaults when the user provides no config
-                  (Object.setPrototypeOf(
-                      {
-                          options: defaultOptions,
-                      },
-                      contextWithoutDefaults
-                  ) as Readonly<
-                      RuleContext<
-                          "injectableInModule" | "controllersInModule",
-                          Options
-                      >
-                  >);
-
-        const {src, filterFromPaths} = context.options[0] ?? defaultOptions[0];
-        const nestModuleMap = getModuleMappings(src, filterFromPaths, context);
-
+    create(context) {
+        const {src, filterFromPaths} = context.options[0];
+        const key = JSON.stringify([context.cwd, src, filterFromPaths]);
+        let index = indexes.get(key);
+        if (!index) {
+            index = new RegistrationIndex(
+                new FileEnumerator(context.cwd, src, filterFromPaths)
+            );
+            indexes.set(key, index);
+        }
+        const registrations = index;
         return {
-            ClassDeclaration(node: TSESTree.ClassDeclaration): void {
-                checkNode(
-                    node,
-                    "Injectable",
-                    "providers",
-                    "injectableInModule",
-                    context,
-                    nestModuleMap
-                );
-                checkNode(
-                    node,
-                    "Controller",
-                    "controllers",
-                    "controllersInModule",
-                    context,
-                    nestModuleMap
-                );
+            Program(node: TSESTree.Program) {
+                registrations.update(context.filename, node);
             },
-            "Program:exit"(): void {
-                // map the source to a mapping thing
-                // if not undefined set it to the mapping set
-                const mappedProvidedInjectables =
-                    NestProvidedInjectableMapper.mapAllProvidedInjectablesInModuleOrProviderFile(
-                        context.sourceCode.ast,
-                        context.filename
-                    );
-                if (mappedProvidedInjectables !== null) {
-                    nestModuleMap.set(
-                        mappedProvidedInjectables[0],
-                        mappedProvidedInjectables[1]
-                    );
+            ClassDeclaration(node: TSESTree.ClassDeclaration) {
+                const name = node.id?.name;
+                if (
+                    !name ||
+                    !node.decorators.length ||
+                    mapper.isNestInjectableThatIsNeverProvided(node)
+                )
+                    return;
+                for (const [decorator, kind, messageId] of [
+                    ["Injectable", "providers", "injectableInModule"],
+                    ["Controller", "controllers", "controllersInModule"],
+                ] as const) {
+                    if (
+                        typedTokenHelpers.nodeHasDecoratorsNamed(node, [
+                            decorator,
+                        ]) &&
+                        !registrations.has(
+                            kind,
+                            name,
+                            context.filename,
+                            context.sourceCode.parserServices?.program
+                        )
+                    ) {
+                        context.report({
+                            node,
+                            messageId,
+                            data: {name},
+                        });
+                    }
                 }
             },
         };

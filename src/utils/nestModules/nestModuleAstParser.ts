@@ -1,104 +1,33 @@
 import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
-import {
-    NestProvidedFilePath,
-    NestProvidedInjectablesMap,
-} from "./models/NestProvidedInjectablesMap.js";
+import {NestProvidedInjectablesMap} from "./models/NestProvidedInjectablesMap.js";
+import {findProperty} from "../ast.js";
+import {collectProvider} from "./nestProviderAstParser.js";
 
-export const nestModuleAstParser = {
-    findNestModuleClass(
-        ast: TSESTree.Program
-    ): TSESTree.ClassDeclaration | null {
-        for (const n of ast.body) {
-            // find class declaration even if it's inside an export
-            if (
-                n.type === AST_NODE_TYPES.ClassDeclaration &&
-                n.decorators &&
-                n.decorators.length > 0
-            ) {
-                return n;
-            }
-
-            if (
-                (n.type === AST_NODE_TYPES.ExportNamedDeclaration ||
-                    n.type === AST_NODE_TYPES.ExportDefaultDeclaration) &&
-                n.declaration?.type === AST_NODE_TYPES.ClassDeclaration
-            ) {
-                return n.declaration;
-            }
-        }
-        return null;
-    },
-
-    mapNestModuleDecorator(
-        n: TSESTree.ClassDeclaration,
-        path: NestProvidedFilePath
-    ): [NestProvidedFilePath, NestProvidedInjectablesMap] | null {
-        // The nest module decorator is called "Module"
-        const moduleDecorator = n.decorators.find(
-            (d) =>
-                (
-                    (d.expression as TSESTree.CallExpression)
-                        .callee as TSESTree.Identifier
-                )?.name === "Module"
-        );
-        if (moduleDecorator) {
-            const mappedControllerElements =
-                this.mapModuleDecoratorOptionProperty(
-                    moduleDecorator,
-                    "controllers"
-                );
-            const mappedProviderElements =
-                this.mapModuleDecoratorOptionProperty(
-                    moduleDecorator,
-                    "providers"
-                );
-
-            const nestModuleMap: [
-                NestProvidedFilePath,
-                NestProvidedInjectablesMap,
-            ] = [
-                path,
-                new NestProvidedInjectablesMap(
-                    mappedControllerElements,
-                    mappedProviderElements
-                ),
-            ];
-            return nestModuleMap;
-        }
-
-        return null;
-    },
-    mapModuleDecoratorOptionProperty(
-        moduleDecorator: TSESTree.Decorator,
-        propertyName: string
-    ): Set<string> {
-        const optionProperty = (
-            (moduleDecorator.expression as unknown as TSESTree.CallExpression)
-                .arguments[0] as unknown as TSESTree.ObjectExpression
-        ).properties.find(
-            (p) =>
-                ((p as TSESTree.Property).key as TSESTree.Identifier).name ===
-                propertyName
-        );
-
-        if (optionProperty) {
-            // a property can be an array expression e.g. myProp = []
-            // or a variable e.g. myProp = someArray
-            // - this only supports array expressions for now!
-
-            const propertyAsArrayExpressionElements =
-                (
-                    (optionProperty as unknown as TSESTree.Property)
-                        .value as TSESTree.ArrayExpression
-                ).elements || [];
-
-            return new Set(
-                propertyAsArrayExpressionElements.map(
-                    (element) => (element as TSESTree.Identifier).name
+export function collectModule(
+    node: TSESTree.ClassDeclaration,
+    result: NestProvidedInjectablesMap
+): void {
+    for (const {expression} of node.decorators) {
+        if (
+            expression.type !== AST_NODE_TYPES.CallExpression ||
+            expression.callee.type !== AST_NODE_TYPES.Identifier ||
+            expression.callee.name !== "Module"
+        )
+            continue;
+        const metadata = expression.arguments[0];
+        if (metadata?.type !== AST_NODE_TYPES.ObjectExpression) continue;
+        for (const key of ["providers", "controllers"] as const) {
+            const entries = findProperty(metadata, key)?.value;
+            if (entries?.type !== AST_NODE_TYPES.ArrayExpression) continue;
+            for (const entry of entries.elements) {
+                if (entry?.type === AST_NODE_TYPES.Identifier)
+                    result[key].add(entry.name);
+                if (
+                    key === "providers" &&
+                    entry?.type === AST_NODE_TYPES.ObjectExpression
                 )
-            );
+                    collectProvider(entry, result.providers);
+            }
         }
-
-        return new Set();
-    },
-};
+    }
+}

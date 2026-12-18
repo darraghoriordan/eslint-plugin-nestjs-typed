@@ -77,6 +77,11 @@ const rule = createRule<
 >({
     name: "api-property-matches-property-optionality",
     meta: {
+        defaultOptions: [
+            {
+                checkRedundantRequired: true,
+            },
+        ],
         docs: {
             description:
                 "Properties should have correct @ApiProperty decorators",
@@ -102,11 +107,6 @@ const rule = createRule<
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [
-        {
-            checkRedundantRequired: true,
-        },
-    ],
 
     create(context) {
         const options = context.options[0] || {};

@@ -26,6 +26,17 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("param-decorator-name-matches-route-param", rule, {
     valid: [
+        {code: `@Custom class A {}`},
+        {
+            code: `@Custom @Controller({path:["a/:id","b/:id"]}) class A { @Custom @Get() f(@Param("id") id:string){} }`,
+        },
+        {
+            code: `@Controller() class A { @Get(["a", path]) f(@Param("id") id:string){} }`,
+        },
+        {
+            code: `@Controller({path: prefix}) class A { @Get() f(@Param("id") id:string){} }`,
+        },
+
         {
             //no param name provided - can't check anything
             code: `
@@ -313,6 +324,19 @@ ruleTester.run("param-decorator-name-matches-route-param", rule, {
         },
     ],
     invalid: [
+        {
+            code: `@Controller() class A { @Get("user_data/:id") f(@Param("typo") id:string){} }`,
+            errors: [
+                {messageId: "paramIdentifierShouldMatchRouteOrController"},
+            ],
+        },
+        {
+            code: `@Controller({path:["a/:id","b/:id"]}) class A { @Get() f(@Param("other") id:string){} }`,
+            errors: [
+                {messageId: "paramIdentifierShouldMatchRouteOrController"},
+            ],
+        },
+
         {
             code: `
             @ApiTags("Custom Bot")

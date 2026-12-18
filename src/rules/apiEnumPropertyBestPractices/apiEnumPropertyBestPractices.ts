@@ -1,72 +1,46 @@
+import {findProperty} from "../../utils/ast.js";
 import {ESLintUtils, TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
 import {EnumTestResultModel} from "./enumTestResultModel.js";
 
-const noChangesRequiredResult = new EnumTestResultModel({
+const noChangesRequiredResult: EnumTestResultModel = {
     needsEnumAdded: false,
     needsEnumNameAdded: false,
     needsEnumNameToMatchEnumType: false,
     needsTypeRemoved: false,
-});
+};
 
-export const hasEnumSpecifiedCorrectly = (
-    node: TSESTree.Node,
-    isEnumType: boolean
-): EnumTestResultModel => {
-    // is this an enum
-    if (!isEnumType) {
+function checkEnumOptions(decorator: TSESTree.Decorator): EnumTestResultModel {
+    const call = decorator.expression;
+    if (call.type !== TSESTree.AST_NODE_TYPES.CallExpression)
         return noChangesRequiredResult;
-    }
-
-    // is this decorated with api documentation
-    const decorators = typedTokenHelpers.getDecoratorsNamed(
-        node as TSESTree.PropertyDefinition,
-        ["ApiPropertyOptional", "ApiProperty"]
-    );
-
-    if (decorators.length === 0) {
+    const options = call.arguments[0];
+    if (
+        options &&
+        (options.type !== TSESTree.AST_NODE_TYPES.ObjectExpression ||
+            options.properties.some(
+                (p) => p.type === TSESTree.AST_NODE_TYPES.SpreadElement
+            ))
+    )
         return noChangesRequiredResult;
-    }
-
-    // check if there is an enum property in the provided options (enums should specify the enum property)
-    const firstArgument = (decorators[0].expression as TSESTree.CallExpression)
-        .arguments[0] as TSESTree.ObjectExpression;
-
-    const enumProperty = firstArgument?.properties?.find(
-        (p) =>
-            ((p as TSESTree.Property).key as TSESTree.Identifier).name ===
-            "enum"
-    );
-
-    // check if there is a type: property in the provided options (enums shouldn't specify type)
-    const hasTypeProperty =
-        firstArgument?.properties?.find(
-            (p) =>
-                ((p as TSESTree.Property).key as TSESTree.Identifier).name ===
-                "type"
-        ) !== undefined;
-
-    // check if there is an enumName: property in the provided options (enums should specify a name)
-    const enumNameProperty = firstArgument?.properties?.find(
-        (p) =>
-            ((p as TSESTree.Property).key as TSESTree.Identifier).name ===
-            "enumName"
-    );
-    return new EnumTestResultModel({
+    const enumProperty = options && findProperty(options, "enum");
+    const enumNameProperty = options && findProperty(options, "enumName");
+    const hasTypeProperty = !!options && !!findProperty(options, "type");
+    return {
         needsEnumAdded: enumProperty === undefined,
         needsEnumNameAdded: enumNameProperty === undefined,
         needsEnumNameToMatchEnumType: needsEnumNameMatchingEnumType(
-            enumNameProperty as TSESTree.Property,
-            enumProperty as TSESTree.Property
+            enumNameProperty,
+            enumProperty
         ),
         needsTypeRemoved: hasTypeProperty,
-    });
-};
+    };
+}
 
 export const needsEnumNameMatchingEnumType = (
-    enumNameProperty: TSESTree.Property,
-    enumProperty: TSESTree.Property
+    enumNameProperty: TSESTree.Property | undefined,
+    enumProperty: TSESTree.Property | undefined
 ): boolean => {
     // if enum props aren't specified we don't care about this scenario
     if (enumNameProperty === undefined || enumProperty === undefined) {
@@ -103,7 +77,6 @@ const rule = createRule<
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         //const globalScope = context.getScope();
@@ -111,13 +84,19 @@ const rule = createRule<
         const typeChecker = parserServices.program.getTypeChecker();
 
         return {
-            PropertyDefinition(node: TSESTree.Node): void {
+            PropertyDefinition(node): void {
+                const decorator = typedTokenHelpers.getDecoratorsNamed(node, [
+                    "ApiPropertyOptional",
+                    "ApiProperty",
+                ])[0];
+                if (!decorator) return;
                 const mappedNode =
                     parserServices.esTreeNodeToTSNodeMap.get(node);
                 const objectType = typeChecker.getTypeAtLocation(mappedNode);
                 const isEnumType = typedTokenHelpers.isEnumType(objectType);
 
-                const result = hasEnumSpecifiedCorrectly(node, isEnumType);
+                if (!isEnumType) return;
+                const result = checkEnumOptions(decorator);
                 if (result.needsEnumAdded) {
                     context.report({
                         node: node,

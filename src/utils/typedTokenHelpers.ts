@@ -4,6 +4,7 @@ import ts from "typescript";
 import * as tsutilsImp from "ts-api-utils";
 
 const tsutils = tsutilsImp;
+const validatorImports = new WeakMap<TSESTree.Program, Set<string>>();
 
 export const typedTokenHelpers = {
     decoratorsThatCouldMeanTheDevIsValidatingAnArray: [
@@ -193,64 +194,28 @@ export const typedTokenHelpers = {
 
         return isOptionalPropertyValue;
     },
-    /**
-     * Checks if an import is an import of the given decorator name
-     * @param imp
-     * @param decoratorName
-     */
-    importIsDecorator(
-        imp: TSESTree.ImportDeclaration,
-        decoratorName: string
-    ): boolean {
-        const isFromClassValidator =
-            imp.source.value.startsWith("class-validator");
-        const isDecoratorImport = imp.specifiers.some(
-            (specifier) => specifier.local.name === decoratorName
-        );
-
-        return isFromClassValidator && isDecoratorImport;
-    },
-    /**
-     * Checks if decorator is in imports of a node
-     * @param imports
-     * @param decorator
-     */
-    decoratorIsImportedFromClassValidator(
-        imports: TSESTree.ImportDeclaration[],
-        decorator: TSESTree.Decorator
-    ): boolean {
-        const decoratorName = this.getDecoratorName(decorator);
-
-        if (!decoratorName) {
-            return false;
-        }
-
-        return imports.some((imp) =>
-            typedTokenHelpers.importIsDecorator(imp, decoratorName)
-        );
-    },
-    /**
-     * Checks whether a decorator is a class validator decorator
-     * @param program The root program node
-     * @param decorator The decorator node
-     */
     decoratorIsClassValidatorDecorator(
         program: TSESTree.Program | null,
         decorator: TSESTree.Decorator
     ): boolean {
-        if (!program) {
-            return false;
+        if (!program) return false;
+        const name = this.getDecoratorName(decorator);
+        if (!name) return false;
+        let names = validatorImports.get(program);
+        if (!names) {
+            names = new Set<string>();
+            for (const statement of program.body) {
+                if (
+                    statement.type === AST_NODE_TYPES.ImportDeclaration &&
+                    statement.source.value.startsWith("class-validator")
+                ) {
+                    for (const specifier of statement.specifiers)
+                        names.add(specifier.local.name);
+                }
+            }
+            validatorImports.set(program, names);
         }
-
-        const imports = program.body.filter(
-            (node): node is TSESTree.ImportDeclaration =>
-                node.type === TSESTree.AST_NODE_TYPES.ImportDeclaration
-        );
-
-        return typedTokenHelpers.decoratorIsImportedFromClassValidator(
-            imports,
-            decorator
-        );
+        return names.has(name);
     },
     /**
      * Gets the root program of a node

@@ -108,7 +108,6 @@ const rule = createRule<[], "shouldBeCapitalized">({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {

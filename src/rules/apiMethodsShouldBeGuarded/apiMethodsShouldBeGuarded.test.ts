@@ -54,6 +54,11 @@ ruleTester.run("api-methods-should-be-guarded", rule, {
     ],
     invalid: [
         {
+            code: `@Controller() class C { @Sse() stream() {} }`,
+            errors: [{messageId: "apiMethodsShouldBeGuarded"}],
+        },
+
+        {
             code: `class TestClass {
                 @Get()
                 public getAll(): Promise<string[]> {

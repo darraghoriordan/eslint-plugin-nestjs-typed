@@ -9,6 +9,9 @@ export const rules: Partial<TSESLint.ClassicConfig.RulesRecord> = {
     "@darraghor/nestjs-typed/api-enum-property-best-practices": "off",
     "@darraghor/nestjs-typed/api-property-returning-array-should-set-array":
         "off",
+    "@darraghor/nestjs-typed/api-property-should-have-api-extra-models": "off",
+    "@darraghor/nestjs-typed/api-operation-summary-description-capitalized":
+        "off",
     "@darraghor/nestjs-typed/swagger-file-upload-should-be-documented": "off",
 };
 

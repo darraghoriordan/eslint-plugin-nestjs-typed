@@ -1,6 +1,6 @@
 ### Rule: sort-module-metadata-arrays
 
-This rule ensures your module arrays are sorted in alphabetical ASC order.
+This rule sorts adjacent class names and module calls in the top-level `imports`, `controllers`, `providers` and `exports` arrays of `@Module()`. It leaves nested arrays such as `inject`, middleware lists and `useValue` unchanged. It never moves an entry across a spread or an inline provider object.
 
 It only works on one entry at a time so if you're adding this to an existing project you might need to smash "fix" a few times to clear the errors and sort your arrays. After this it should just warn as you add new items to the array(s).
 

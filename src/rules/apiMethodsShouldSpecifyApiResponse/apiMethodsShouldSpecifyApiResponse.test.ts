@@ -84,6 +84,11 @@ ruleTester.run("api-method-should-specify-api-response", rule, {
     ],
     invalid: [
         {
+            code: `@Controller() class C { @Sse() stream() {} }`,
+            errors: [{messageId: "shouldSpecifyApiResponse"}],
+        },
+
+        {
             code: `class TestClass {
                 @Get()
                 public getAll(): Promise<string[]> {

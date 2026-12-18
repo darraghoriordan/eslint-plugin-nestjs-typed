@@ -16,6 +16,12 @@ const ruleTester = new RuleTester({
 ruleTester.run("validation-pipe-should-use-forbid-unknown", rule, {
     valid: [
         {
+            code: `const opts: ValidationPipeOptions = {forbidUnknownValues:true};`,
+        },
+        {code: `const opts = {...other} satisfies ValidationPipeOptions;`},
+
+        {code: "const options = config as ValidationPipeOptions;"},
+        {
             code: `
             const options = {
                 forbidNonWhitelisted: true,
@@ -99,6 +105,15 @@ ruleTester.run("validation-pipe-should-use-forbid-unknown", rule, {
         },
     ],
     invalid: [
+        {
+            code: `const opts: ValidationPipeOptions = {forbidUnknownValues:false};`,
+            errors: [{messageId: "shouldSpecifyForbidUnknownValues"}],
+        },
+        {
+            code: `const opts = {whitelist:true} satisfies ValidationPipeOptions;`,
+            errors: [{messageId: "shouldSpecifyForbidUnknownValues"}],
+        },
+
         {
             code: `
             const options = {

@@ -15,6 +15,10 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("provided-injected-should-match-factory-parameters", rule, {
     valid: [
+        {code: `const p: Provider={useFactory:(p)=>p, inject:deps};`},
+        {code: `@Module({providers:[{...base, useFactory:()=>0}]}) class M {}`},
+        {code: `const p: Provider={useFactory:(a,b)=>a, inject:[...deps]};`},
+
         {
             // this threw on one of my projects
             code: `@Injectable()

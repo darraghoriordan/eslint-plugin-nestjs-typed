@@ -15,6 +15,17 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("sortModuleMetadataArrays", rule, {
     valid: [
+        {code: `@Module({providers:[{provide:X,useValue:[Z,A]}]}) class M {}`},
+        {
+            code: `@Module({imports:[Foo.forRoot({middleware:[Z,A]})]}) class M {}`,
+        },
+        {
+            code: `@Module({providers:[{provide:X, "inject":[Z,A],useFactory:(z,a)=>z}]}) class M {}`,
+        },
+        {
+            code: `@Module({providers:[Z,{provide: X, useValue: 1},A],exports:[Z,...more,A]}) class M {}`,
+        },
+
         {
             code: `@Module({
                 imports: [
@@ -376,57 +387,9 @@ ruleTester.run("sortModuleMetadataArrays", rule, {
             ],
         },
         {
-            // Module with factory provider - should sort top-level providers array
-            // but NOT the inject array
-            code: `@Module({
-                providers: [
-                    BProvider,
-                    {
-                        provide: 'EXAMPLE_PROVIDER',
-                        useFactory: (bProvider: BProvider, aProvider: AProvider): unknown => {
-                            return new WhatEver();
-                        },
-                        inject: [BProvider, AProvider],
-                    },
-                    AProvider,
-                ]
-            })
-            export class MainModule {}`,
-            output: [
-                `@Module({
-                providers: [
-                    {
-                        provide: 'EXAMPLE_PROVIDER',
-                        useFactory: (bProvider: BProvider, aProvider: AProvider): unknown => {
-                            return new WhatEver();
-                        },
-                        inject: [BProvider, AProvider],
-                    },
-                    BProvider,
-                    AProvider,
-                ]
-            })
-            export class MainModule {}`,
-                `@Module({
-                providers: [
-                    {
-                        provide: 'EXAMPLE_PROVIDER',
-                        useFactory: (bProvider: BProvider, aProvider: AProvider): unknown => {
-                            return new WhatEver();
-                        },
-                        inject: [BProvider, AProvider],
-                    },
-                    AProvider,
-                    BProvider,
-                ]
-            })
-            export class MainModule {}`,
-            ],
-            errors: [
-                {
-                    messageId: "moduleMetadataArraysAreSorted",
-                },
-            ],
+            code: `@Module({providers: [B, A, {provide: X, useFactory: (z,a) => z, inject: [Z, A]}]}) class M {}`,
+            output: `@Module({providers: [A, B, {provide: X, useFactory: (z,a) => z, inject: [Z, A]}]}) class M {}`,
+            errors: [{messageId: "moduleMetadataArraysAreSorted"}],
         },
     ],
 });

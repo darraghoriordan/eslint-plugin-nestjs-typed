@@ -1,3 +1,4 @@
+import {httpMethodDecoratorNames} from "../../utils/decorators.js";
 import {TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
@@ -13,17 +14,6 @@ type RuleOptions = [
         checkPluralization: boolean;
         caseFormat: "kebab-case" | "snake_case" | "camelCase";
     },
-];
-
-const nestRequestMethodDecoratorNames = [
-    "Get",
-    "Post",
-    "Put",
-    "Delete",
-    "Patch",
-    "Options",
-    "Head",
-    "All",
 ];
 
 /**
@@ -140,6 +130,7 @@ const defaultRuleOptions: RuleOptions = [
 const rule = createRule<RuleOptions, RuleMessageIds>({
     name: "use-correct-endpoint-naming-convention",
     meta: {
+        defaultOptions: defaultRuleOptions,
         docs: {
             description:
                 "Enforces REST API naming conventions for controller and route paths",
@@ -174,7 +165,6 @@ const rule = createRule<RuleOptions, RuleMessageIds>({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: defaultRuleOptions,
 
     create(context) {
         const options =
@@ -239,7 +229,7 @@ const rule = createRule<RuleOptions, RuleMessageIds>({
                 const hasApiMethodDecorator =
                     typedTokenHelpers.nodeHasDecoratorsNamed(
                         node,
-                        nestRequestMethodDecoratorNames
+                        httpMethodDecoratorNames
                     );
 
                 if (!hasApiMethodDecorator) {
@@ -248,7 +238,7 @@ const rule = createRule<RuleOptions, RuleMessageIds>({
 
                 const methodDecorators = typedTokenHelpers.getDecoratorsNamed(
                     node,
-                    nestRequestMethodDecoratorNames
+                    httpMethodDecoratorNames
                 );
 
                 for (const decorator of methodDecorators) {

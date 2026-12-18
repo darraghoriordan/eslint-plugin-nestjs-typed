@@ -9,3 +9,15 @@ export const getParameterDecorators = (
 
     return parameter.decorators ?? [];
 };
+
+export const httpMethodDecoratorNames = [
+    "Get",
+    "Post",
+    "Put",
+    "Delete",
+    "Patch",
+    "Options",
+    "Head",
+    "All",
+    "Sse",
+];

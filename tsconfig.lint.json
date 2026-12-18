@@ -1,9 +1,8 @@
 {
-    "extends": "./tsconfig.common",
-    "include": ["src", "jest.config.ts", "vitest.config.mts"],
+    "extends": "./tsconfig.test",
+    "include": ["src", "vitest.config.mts"],
     "compilerOptions": {
-        "rootDir": ".",
-        "types": ["node", "jest", "vitest/globals"]
+        "rootDir": "."
     },
     "exclude": ["**/dist/**/*", "**/*.test-data.ts"]
 }

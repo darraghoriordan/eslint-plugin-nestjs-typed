@@ -1,5 +1,5 @@
 {
     "extends": "./tsconfig.common",
     "include": ["src", "vitest.config.ts"],
-    "exclude": ["jest.config.ts", "dist", "**/*.test-data.ts"]
+    "exclude": ["dist", "**/*.test-data.ts"]
 }

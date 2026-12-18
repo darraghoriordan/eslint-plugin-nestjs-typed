@@ -25,6 +25,11 @@ const rule = createRule<
 >({
     name: "all-properties-have-explicit-defined",
     meta: {
+        defaultOptions: [
+            {
+                additionalDecorators: [],
+            },
+        ],
         docs: {
             description:
                 "Enforce all properties have an explicit defined status decorator",
@@ -59,11 +64,6 @@ const rule = createRule<
             },
         ],
     },
-    defaultOptions: [
-        {
-            additionalDecorators: [],
-        },
-    ],
     create: function (context) {
         const service = ESLintUtils.getParserServices(context);
         const {additionalDecorators = []} = context.options[0] || {};

@@ -1,61 +1,5 @@
-import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
-import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
-import ArraySetResultModel from "./arraySetResultModel.js";
-
-export const shouldSetArrayProperty = (
-    node: TSESTree.PropertyDefinition
-): ArraySetResultModel => {
-    const decorators = typedTokenHelpers.getDecoratorsNamed(node, [
-        "ApiPropertyOptional",
-        "ApiProperty",
-    ]);
-
-    if (decorators.length === 0) {
-        return new ArraySetResultModel(false, false);
-    }
-
-    // There should only be one of these apiproperty decorators so we just grab the parameter to decorator at index 0
-    const firstArgumentToDecorator = (
-        decorators[0].expression as TSESTree.CallExpression
-    )?.arguments[0];
-
-    // if the code is using anything other than object expression, ignore the rule (we dont want to go looking at objects)
-    // we DO want to alert if there is no argument at all. so we continue to test the rule if no argument was passed
-    if (
-        firstArgumentToDecorator &&
-        (firstArgumentToDecorator.type !== AST_NODE_TYPES.ObjectExpression ||
-            // if the things passed to the object expression contains a spread then ignore that too!
-            firstArgumentToDecorator.properties.some(
-                (x) => x.type === AST_NODE_TYPES.SpreadElement
-            ))
-    ) {
-        return new ArraySetResultModel(false, false);
-    }
-
-    const hasIsArraySetInOptions =
-        typedTokenHelpers.getPropertyValueEqualsExpected(
-            firstArgumentToDecorator,
-            "isArray",
-            true
-        );
-
-    const typeAnnotation = node.typeAnnotation?.typeAnnotation;
-    // handle string[] or Array<string>
-    const isArrayType =
-        (
-            (typeAnnotation as TSESTree.TSTypeReference | undefined)
-                ?.typeName as TSESTree.Identifier
-        )?.name === "Array";
-    const isTypescriptArrayType =
-        typeAnnotation?.type === AST_NODE_TYPES.TSArrayType;
-    const isAnArrayLikeType = isArrayType || isTypescriptArrayType;
-
-    return new ArraySetResultModel(
-        isAnArrayLikeType && !hasIsArraySetInOptions,
-        !isAnArrayLikeType && hasIsArraySetInOptions
-    );
-};
+import {requiredArrayFlag} from "../../utils/arrayDecorator.js";
 
 const rule = createRule<
     [],
@@ -74,27 +18,23 @@ const rule = createRule<
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {
-            PropertyDefinition: (node: TSESTree.Node) => {
-                const shouldSetArrayResults = shouldSetArrayProperty(
-                    node as TSESTree.PropertyDefinition
+            PropertyDefinition(node) {
+                const shouldSetFlag = requiredArrayFlag(
+                    node,
+                    context.sourceCode.parserServices,
+                    ["ApiProperty", "ApiPropertyOptional"],
+                    "isArray"
                 );
-
-                if (shouldSetArrayResults.isArrayShouldBeSetFalse) {
+                if (shouldSetFlag !== undefined)
                     context.report({
-                        node: node,
-                        messageId: "shouldSetArrayPropertyFalse",
+                        node,
+                        messageId: shouldSetFlag
+                            ? "shouldSetArrayPropertyTrue"
+                            : "shouldSetArrayPropertyFalse",
                     });
-                }
-                if (shouldSetArrayResults.isArrayShouldBeSetTrue) {
-                    context.report({
-                        node: node,
-                        messageId: "shouldSetArrayPropertyTrue",
-                    });
-                }
             },
         };
     },

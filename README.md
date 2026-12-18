@@ -204,7 +204,7 @@ module.exports = {
 
 ## Injectables rule scans everything
 
-Note: the injectables test scans your whole project. It's best to filter out ts things that don't matter - use `filterFromPaths` configuration setting for this. See the rule documentation for more info.
+The first injectable or controller triggers a scan of the configured source files. Use [`src` and `filterFromPaths`](./src/docs/rules/injectable-should-be-provided.md) to limit the scan.
 
 There are some sensible defaults already applied.
 

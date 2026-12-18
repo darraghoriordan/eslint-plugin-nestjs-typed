@@ -1,13 +1,14 @@
 {
     "extends": "./tsconfig.common",
     "compilerOptions": {
-        "types": ["node", "jest", "vitest/globals"]
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "types": ["node", "vitest/globals"]
     },
     "include": [
         "src",
     ],
     "exclude": [
-        "**/dist/*",
-        "**/jest.config.ts"
+        "**/dist/*"
     ]
 }

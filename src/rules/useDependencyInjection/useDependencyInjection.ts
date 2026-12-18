@@ -25,7 +25,6 @@ const rule = createRule<[], "useDependencyInjection">({
         hasSuggestions: false,
         type: "problem",
     },
-    defaultOptions: [],
 
     create(context) {
         let isInjectableClass = false;

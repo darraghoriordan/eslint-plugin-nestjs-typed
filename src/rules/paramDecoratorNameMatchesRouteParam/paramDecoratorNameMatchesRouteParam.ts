@@ -1,6 +1,7 @@
-import {TSESTree} from "@typescript-eslint/utils";
+import {httpMethodDecoratorNames} from "../../utils/decorators.js";
+import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
+import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
-import {RuleContext} from "@typescript-eslint/utils/ts-eslint";
 import {JSONSchema4TypeName} from "@typescript-eslint/utils/json-schema";
 
 interface ResultModel {
@@ -20,177 +21,99 @@ type RuleOptions = [
     },
 ];
 
-const nestRequestMethodDecoratorNames = new Set([
-    "Get",
-    "Post",
-    "Put",
-    "Delete",
-    "Patch",
-    "Options",
-    "Head",
-    "All",
-    "Sse",
-]);
-
-export const parsePathParts = (decorator: TSESTree.Decorator): string[] => {
-    const decoratorArgument = (decorator?.expression as TSESTree.CallExpression)
-        ?.arguments[0];
-
+function pathLiterals(value: TSESTree.Node | null): string[] | null {
     if (
-        decoratorArgument?.type === TSESTree.AST_NODE_TYPES.TemplateLiteral ||
-        decoratorArgument?.type === TSESTree.AST_NODE_TYPES.Identifier ||
-        decoratorArgument?.type === TSESTree.AST_NODE_TYPES.MemberExpression
-    ) {
-        return ["dareslint__skip"];
+        value?.type === AST_NODE_TYPES.Literal &&
+        typeof value.value === "string"
+    )
+        return [value.raw];
+    if (value?.type !== AST_NODE_TYPES.ArrayExpression) return null;
+    const paths: string[] = [];
+    for (const item of value.elements) {
+        const literals = pathLiterals(item);
+        if (!literals) return null;
+        paths.push(...literals);
     }
+    return paths;
+}
 
-    if (decoratorArgument?.type === TSESTree.AST_NODE_TYPES.Literal) {
-        return [decoratorArgument.raw];
-    }
-    if (decoratorArgument?.type === TSESTree.AST_NODE_TYPES.ArrayExpression) {
-        return decoratorArgument.elements.map(
-            (x) => (x as TSESTree.Literal).raw
-        );
-    }
-    if (decoratorArgument?.type === TSESTree.AST_NODE_TYPES.ObjectExpression) {
-        return decoratorArgument.properties
-            .filter(
-                (x) =>
-                    ((x as TSESTree.Property).key as TSESTree.Identifier)
-                        .name === "path"
-            )
-            .map(
-                (x) => ((x as TSESTree.Property).value as TSESTree.Literal).raw
-            );
+// null means some paths are dynamic, so we cannot prove a mismatch.
+export const parsePathParts = (
+    decorator?: TSESTree.Decorator
+): string[] | null => {
+    if (decorator?.expression.type !== AST_NODE_TYPES.CallExpression) return [];
+    const argument = decorator.expression.arguments[0];
+    if (!argument) return [];
+    if (argument.type !== AST_NODE_TYPES.ObjectExpression)
+        return pathLiterals(argument);
+    for (const property of argument.properties) {
+        if (property.type !== AST_NODE_TYPES.Property || property.computed)
+            return null;
+        const key = property.key;
+        if (
+            (key.type === AST_NODE_TYPES.Identifier && key.name === "path") ||
+            (key.type === AST_NODE_TYPES.Literal && key.value === "path")
+        )
+            return pathLiterals(property.value);
     }
     return [];
 };
 
-/**
- * nestjs allows for paths with _+?()*
- * this rule doesn't support parsing those so we'll just pass
- */
-export const hasPathPartsAnyRegexParams = (
-    pathPartsToCheck: string[]
-): boolean => {
-    // prettier-ignore
-
-    const specialCharacterRegex = /(dareslint__skip|\*|\+|\?|\(|\)|_)/; //new RegExp("([\?\+\*\_\(\)])")
-    return pathPartsToCheck.some((pathPart) => {
-        return specialCharacterRegex.test(pathPart);
-    });
-};
-
-/**
- * Checks if there is a matching path part for the paramName
- * @param paramName
- * @param pathPartsToCheck
- * @returns
- */
 export const isParameterNameIncludedInAPathPart = (
     paramName: string,
     pathPartsToCheck: string[]
-): boolean => {
-    return pathPartsToCheck.some((pathPart) => {
-        return (
-            // note to reader: this might be better as a regex. feel free to open a pr!
-            pathPart === `":${paramName}"` ||
-            pathPart === `':${paramName}'` ||
-            pathPart.includes(`/:${paramName}/`) ||
-            pathPart.includes(`/:${paramName}"`) ||
-            pathPart.includes(`":${paramName}/`) ||
-            pathPart.includes(`/:${paramName}'`) ||
-            pathPart.includes(`':${paramName}/`)
-        );
-    });
-};
+): boolean =>
+    pathPartsToCheck.some((path) =>
+        path
+            .slice(1, -1)
+            .split("/")
+            .includes(":" + paramName)
+    );
+
+const skip = {hasColonInName: false, paramNameNotMatchedInPath: false};
 
 export const shouldTrigger = (
     decorator: TSESTree.Decorator,
     ruleOptions: RuleOptions
 ): ResultModel => {
-    if (!decorator) {
-        return {
-            hasColonInName: false,
-            paramNameNotMatchedInPath: false,
-        };
-    }
-    // grab the param name
-    const paramName = (
-        (decorator?.expression as TSESTree.CallExpression)
-            .arguments[0] as TSESTree.Literal
-    )?.value as string;
+    if (decorator.expression.type !== AST_NODE_TYPES.CallExpression)
+        return skip;
+    const argument = decorator.expression.arguments[0];
+    if (
+        argument?.type !== AST_NODE_TYPES.Literal ||
+        typeof argument.value !== "string" ||
+        !argument.value
+    )
+        return skip;
+    const paramName = argument.value;
+    if (paramName.startsWith(":")) return {...skip, hasColonInName: true};
 
-    // if there's no param name get out of here
-    if (!paramName || paramName === "") {
-        return {
-            hasColonInName: false,
-            paramNameNotMatchedInPath: false,
-        };
-    }
-    // param names don't need the colon
-    if (paramName.startsWith(":")) {
-        return {
-            hasColonInName: true,
-            paramNameNotMatchedInPath: false,
-        };
-    }
-
-    let pathPartsToCheck: string[] = [];
-
-    // grab any controller path parts
-    if (ruleOptions[0].shouldCheckController) {
-        // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-        const controllerDecorator = (
-            decorator.parent.parent?.parent?.parent
-                ?.parent as TSESTree.ClassDeclaration
-        ).decorators.find((d) => {
-            return (
-                (
-                    (d.expression as TSESTree.CallExpression)
-                        .callee as TSESTree.Identifier
-                ).name === "Controller"
-            );
-        }) as TSESTree.Decorator;
-
-        pathPartsToCheck = pathPartsToCheck.concat(
-            parsePathParts(controllerDecorator)
-        );
-    }
-
-    // grab any api method path parts from method decorator
-    const methodDefinition = decorator.parent.parent
-        ?.parent as TSESTree.MethodDefinition;
-
-    // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-    const methodDecorator = methodDefinition.decorators.find((d) => {
-        return nestRequestMethodDecoratorNames.has(
-            (
-                (d.expression as TSESTree.CallExpression)
-                    .callee as TSESTree.Identifier
-            ).name
-        );
-    }) as TSESTree.Decorator;
-
-    pathPartsToCheck = pathPartsToCheck.concat(parsePathParts(methodDecorator));
-    const shouldIgnoreThisSetOfRoutes =
-        // is a template literal argument
-
-        // is an identifier argument
-        hasPathPartsAnyRegexParams(pathPartsToCheck);
-
-    if (shouldIgnoreThisSetOfRoutes) {
-        return {
-            hasColonInName: false,
-            paramNameNotMatchedInPath: false,
-        };
-    }
-    // check that the param name is in one path part
+    const method = decorator.parent.parent?.parent;
+    if (method?.type !== AST_NODE_TYPES.MethodDefinition) return skip;
+    const controller = method.parent.parent;
+    const controllerPaths =
+        ruleOptions[0].shouldCheckController &&
+        controller.type === AST_NODE_TYPES.ClassDeclaration
+            ? parsePathParts(
+                  typedTokenHelpers.getDecoratorsNamed(controller, [
+                      "Controller",
+                  ])[0]
+              )
+            : [];
+    const methodPaths = parsePathParts(
+        typedTokenHelpers.getDecoratorsNamed(
+            method,
+            httpMethodDecoratorNames
+        )[0]
+    );
+    if (!controllerPaths || !methodPaths) return skip;
+    const paths = [...controllerPaths, ...methodPaths];
+    if (paths.some((path) => /[*+?(){}]/.test(path))) return skip;
     return {
         hasColonInName: false,
         paramNameNotMatchedInPath: !isParameterNameIncludedInAPathPart(
             paramName,
-            pathPartsToCheck
+            paths
         ),
         paramName,
     };
@@ -201,6 +124,7 @@ const defaultRuleOptions: RuleOptions = [{shouldCheckController: true}];
 const rule = createRule<RuleOptions, RuleMessageIds>({
     name: "param-decorator-name-matches-route-param",
     meta: {
+        defaultOptions: defaultRuleOptions,
         docs: {
             description:
                 'Param decorators with a name parameter e.g. Param("myvar") should match a specified route parameter - e.g. Get(":myvar")',
@@ -229,32 +153,12 @@ const rule = createRule<RuleOptions, RuleMessageIds>({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: defaultRuleOptions,
 
-    create(contextWithoutDefaults) {
-        const context =
-            contextWithoutDefaults.options &&
-            contextWithoutDefaults.options.length > 0
-                ? contextWithoutDefaults
-                : // only apply the defaults when the user provides no config
-                  (Object.setPrototypeOf(
-                      {
-                          options: defaultRuleOptions,
-                      },
-                      contextWithoutDefaults
-                  ) as Readonly<RuleContext<RuleMessageIds, RuleOptions>>);
-
+    create(context) {
         return {
             Decorator(node: TSESTree.Decorator): void {
-                if (
-                    (
-                        (node.expression as TSESTree.CallExpression)
-                            .callee as TSESTree.Identifier
-                    ).name !== "Param"
-                ) {
+                if (typedTokenHelpers.getDecoratorName(node) !== "Param")
                     return;
-                }
-
                 const result = shouldTrigger(node, context.options);
 
                 if (result.paramNameNotMatchedInPath) {

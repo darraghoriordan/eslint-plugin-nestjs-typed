@@ -1,7 +1,7 @@
 import rule from "./injectableShouldBeProvided.js";
 import {RuleTester} from "@typescript-eslint/rule-tester";
 import {Linter} from "eslint";
-import parser from "@typescript-eslint/parser";
+import plugin from "../../index.js";
 
 import {getFixturesRootDirectory} from "../../testing/fixtureSetup.js";
 import path from "path";
@@ -156,9 +156,7 @@ ruleTester.run("injectable-should-be-provided", rule, {
                 {
                     messageId: "injectableInModule",
                     data: {
-                        numberOfReferences: 0,
                         name: "ExampleProviderNOTInModule",
-                        refLocations: "",
                     },
                 },
             ],
@@ -215,8 +213,6 @@ ruleTester.run("injectable-should-be-provided", rule, {
                 {
                     messageId: "controllersInModule",
                     data: {
-                        numberOfReferences: 0,
-                        refLocations: "",
                         name: "BadController",
                     },
                 },
@@ -254,24 +250,17 @@ describe("injectable-should-be-provided cache updates", () => {
             .join(sourceDirectory, "*.ts")
             .split(path.sep)
             .join("/");
-        const options = {
-            src: [sourceGlob],
-            filterFromPaths: ["node_modules", ".test.", ".spec."],
-        };
+        const options = {src: [sourceGlob]};
         const linter = new Linter({cwd: tempRoot});
-        const config = {
+        const config: Linter.Config = {
+            ...plugin.configs.flatRecommended[0],
             files: ["**/*.ts"],
-            languageOptions: {
-                parser,
-                parserOptions: {
-                    ecmaVersion: 2015,
-                    sourceType: "module" as const,
-                },
+            rules: {
+                "@darraghor/nestjs-typed/injectable-should-be-provided": [
+                    "error",
+                    options,
+                ],
             },
-            plugins: {
-                test: {rules: {"injectable-should-be-provided": rule}},
-            },
-            rules: {"test/injectable-should-be-provided": ["error", options]},
         };
         const targetSource = `
             import {Injectable} from "./Injectable.stub";
@@ -288,6 +277,11 @@ describe("injectable-should-be-provided cache updates", () => {
             linter.verify(code, config, {filename});
 
         try {
+            // ESLint should merge the default exclusions with a custom source glob.
+            fs.writeFileSync(
+                path.join(sourceDirectory, "example.spec.ts"),
+                moduleSource("CachedProvider")
+            );
             const initiallyMissing = verify(targetSource, targetPath);
             expect(initiallyMissing).toHaveLength(1);
             expect(initiallyMissing[0].message).toContain(
