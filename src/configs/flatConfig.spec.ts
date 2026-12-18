@@ -43,7 +43,8 @@ it("disables Swagger checks when flatNoSwagger follows flatRecommended", () => {
         {
             files: ["**/*.ts"],
             languageOptions: {
-                parserOptions: {project: "./src/fixtures/tsconfig.json"},
+                // Lint the in-memory buffer even when CI enables single-run parsing.
+                parserOptions: {projectService: true},
             },
         },
     ];
