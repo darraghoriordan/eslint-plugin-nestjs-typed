@@ -1,6 +1,6 @@
 import {describe, it, expect} from "vitest";
 import plugin from "../index.js";
-import type {Linter} from "eslint";
+import {Linter} from "eslint";
 
 describe("flat config", () => {
     it("should be assignable to Linter.Config[]", () => {
@@ -30,4 +30,31 @@ describe("flat config", () => {
         expect(plugin.meta).toBe(plugin.plugin.meta);
         expect(plugin.rules).toHaveProperty("use-dependency-injection");
     });
+});
+
+it("disables Swagger checks when flatNoSwagger follows flatRecommended", () => {
+    const linter = new Linter();
+    const code = `class Example {
+        @ApiOperation({summary:"lowercase"}) get(){}
+        @ApiProperty({oneOf:[{$ref:getSchemaPath(One)}]}) value!: One;
+    }`;
+    const base = [
+        ...plugin.configs.flatRecommended,
+        {
+            files: ["**/*.ts"],
+            languageOptions: {
+                parserOptions: {project: "./src/fixtures/tsconfig.json"},
+            },
+        },
+    ];
+    const filename = "src/fixtures/file.ts";
+    expect(linter.verify(code, base, {filename}).map((m) => m.ruleId)).toEqual([
+        "@darraghor/nestjs-typed/api-operation-summary-description-capitalized",
+        "@darraghor/nestjs-typed/api-property-should-have-api-extra-models",
+    ]);
+    expect(
+        linter.verify(code, [...base, ...plugin.configs.flatNoSwagger], {
+            filename,
+        })
+    ).toEqual([]);
 });

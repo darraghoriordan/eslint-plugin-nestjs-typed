@@ -42,7 +42,7 @@ describe("nest module ast mapper", () => {
             ).name
         ).toEqual("Date");
     });
-    test.each([moduleMappingTestData])(
+    test.each(moduleMappingTestData)(
         "Can parse a module",
         (testItem: {
             moduleCode: string;
@@ -65,7 +65,7 @@ describe("nest module ast mapper", () => {
     );
 });
 
-describe("parseFileList", () => {
+describe("scanFile", () => {
     it("maps metadata with typescript-estree without type-aware parser settings", () => {
         const tempDirectory = fs.mkdtempSync(
             path.join(os.tmpdir(), "nestjs-module-mapper-")
@@ -113,7 +113,11 @@ describe("parseFileList", () => {
         } as unknown as Readonly<TSESLint.RuleContext<never, never[]>>;
 
         try {
-            const actual = nestModuleAstMapper.parseFileList(files, context);
+            const actual = new Map<string, NestProvidedInjectablesMap>();
+            for (const {filename} of files) {
+                const mapping = nestModuleAstMapper.scanFile(filename);
+                if (mapping) actual.set(filename, mapping);
+            }
             const expected = new Map<string, NestProvidedInjectablesMap>();
             for (const {filename, code} of sources) {
                 const ast = typedTokenHelpers.parseStringToAst(
@@ -161,4 +165,34 @@ describe("parseFileList", () => {
             fs.rmSync(tempDirectory, {recursive: true, force: true});
         }
     });
+});
+
+it("collects all declarations, inline implementations and imported aliases in one file", () => {
+    const source = `
+        import {Original as Alias} from "./original";
+        export class Unrelated {}
+        export const unrelated = 1;
+        export const first = {provide: Token, useClass: First} satisfies Provider,
+            second = {provide: "second", useClass: Second};
+        @Module({ controllers: [C], providers: [Alias, {provide: "third", useClass: Third}] })
+        class A {}
+        @Module({ ...options, controllers: [D], providers: [Fourth] })
+        export class B {}
+    `;
+    const ast = typedTokenHelpers.parseStringToAst(
+        source,
+        fakeFilePath,
+        {} as Readonly<TSESLint.RuleContext<never, never[]>>
+    );
+    const mapping =
+        nestModuleAstMapper.mapAllProvidedInjectablesInModuleOrProviderFile(
+            ast,
+            fakeFilePath
+        );
+    expect(mapping?.[1]).toEqual(
+        new NestProvidedInjectablesMap(
+            new Set(["C", "D"]),
+            new Set(["Token", "First", "Second", "Third", "Fourth", "Original"])
+        )
+    );
 });

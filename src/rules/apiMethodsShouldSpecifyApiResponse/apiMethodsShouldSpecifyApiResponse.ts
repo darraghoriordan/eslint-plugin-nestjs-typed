@@ -1,3 +1,4 @@
+import {httpMethodDecoratorNames} from "../../utils/decorators.js";
 import {TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
@@ -14,7 +15,7 @@ export const shouldUseApiResponseDecorator = (
 ): boolean => {
     const hasApiMethodDecorator = typedTokenHelpers.nodeHasDecoratorsNamed(
         node,
-        ["Get", "Post", "Put", "Delete", "Patch", "Options", "Head", "All"]
+        httpMethodDecoratorNames
     );
 
     const hasApiResponseDecorator = typedTokenHelpers.nodeHasDecoratorsNamed(
@@ -78,6 +79,9 @@ const rule = createRule<
 >({
     name: "api-method-should-specify-api-response",
     meta: {
+        defaultOptions: [
+            {additionalCustomApiResponseDecorators: new Array<string>()},
+        ],
         docs: {
             description:
                 "Api methods should at least specify the expected OK response with @ApiOkResponse. But also add any error responses that might not be expected (e.g. 429)",
@@ -106,9 +110,6 @@ const rule = createRule<
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [
-        {additionalCustomApiResponseDecorators: new Array<string>()},
-    ],
 
     create(context) {
         const {additionalCustomApiResponseDecorators} =

@@ -40,7 +40,6 @@ const rule = createRule<[], "shouldUseApiTagDecorator">({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {

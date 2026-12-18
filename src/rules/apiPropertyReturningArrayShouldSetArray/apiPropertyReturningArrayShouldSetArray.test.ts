@@ -15,6 +15,12 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("api-property-returning-array-should-set-array", rule, {
     valid: [
+        {code: `class D { @ApiProperty(opts) a: D[]; }`},
+        {code: `class D { @ApiProperty({isArray:true}) a: readonly D[]; }`},
+        {
+            code: `class D { @ApiProperty({isArray:true}) a?: ReadonlyArray<D> | null; }`,
+        },
+
         {
             code: `export class TestClass {
             @Expose()
@@ -56,6 +62,11 @@ ruleTester.run("api-property-returning-array-should-set-array", rule, {
         },
     ],
     invalid: [
+        {
+            code: `type Items = D[]; class D { @ApiProperty() a: Items | null; }`,
+            errors: [{messageId: "shouldSetArrayPropertyTrue"}],
+        },
+
         {
             code: `export class TestClass {
                 @Expose()

@@ -20,6 +20,12 @@ const rule = createRule<
 >({
     name: "uploaded-file-should-be-validated",
     meta: {
+        defaultOptions: [
+            {
+                additionalFileValidationDecorators: [],
+                additionalFileValidationPipes: [],
+            },
+        ],
         docs: {
             description:
                 "Requires uploaded files to be validated by a file pipe or constrained by a Multer file-size limit.",
@@ -53,12 +59,6 @@ const rule = createRule<
         hasSuggestions: false,
         type: "problem",
     },
-    defaultOptions: [
-        {
-            additionalFileValidationDecorators: [],
-            additionalFileValidationPipes: [],
-        },
-    ],
     create(context) {
         const {
             additionalFileValidationDecorators,

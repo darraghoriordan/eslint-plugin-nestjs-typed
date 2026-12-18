@@ -8,3 +8,20 @@ export function getPropertiesDefinitions(
             element.type === AST_NODE_TYPES.PropertyDefinition
     );
 }
+
+export function findProperty(
+    object: TSESTree.ObjectExpression,
+    name: string
+): TSESTree.Property | undefined {
+    for (const property of object.properties) {
+        if (property.type !== AST_NODE_TYPES.Property || property.computed)
+            continue;
+        const key = property.key;
+        if (
+            (key.type === AST_NODE_TYPES.Identifier && key.name === name) ||
+            (key.type === AST_NODE_TYPES.Literal && key.value === name)
+        )
+            return property;
+    }
+    return undefined;
+}

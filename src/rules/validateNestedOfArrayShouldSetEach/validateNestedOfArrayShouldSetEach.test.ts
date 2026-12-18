@@ -15,6 +15,12 @@ const ruleTester = new RuleTester({
 
 ruleTester.run("validate-nested-of-array-should-set-each", rule, {
     valid: [
+        {code: `class D { @ValidateNested(opts) a: D[]; }`},
+        {code: `class D { @ValidateNested({each:true}) a: readonly D[]; }`},
+        {
+            code: `class D { @ValidateNested({each:true}) a?: ReadonlyArray<D> | null; }`,
+        },
+
         {
             code: `export class CreateOrganisationDto {
                 @ApiProperty({ type: Person, isArray: true })
@@ -30,6 +36,11 @@ ruleTester.run("validate-nested-of-array-should-set-each", rule, {
         },
     ],
     invalid: [
+        {
+            code: `type Items = D[]; class D { @ValidateNested() a: Items | null; }`,
+            errors: [{messageId: "shouldSetEachPropertyTrue"}],
+        },
+
         {
             code: `export class TestClass {
                 @Expose()

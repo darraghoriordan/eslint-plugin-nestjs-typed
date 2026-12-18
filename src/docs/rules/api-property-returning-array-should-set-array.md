@@ -1,5 +1,7 @@
 ### Rule: api-property-returning-array-should-set-array
 
+The rule recognises mutable, readonly and nullable arrays. With type information it can also resolve array aliases. It skips dynamic decorator options.
+
 If you return an array you should indicate this in the api property. There are two ways to do this
 
 `ApiProperty({type:[String]}) OR ApiProperty({type:String, isArray:true})`

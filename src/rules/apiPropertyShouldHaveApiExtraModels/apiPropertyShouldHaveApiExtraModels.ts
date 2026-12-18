@@ -160,7 +160,6 @@ const rule = createRule<[], "shouldUseApiExtraModels">({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {

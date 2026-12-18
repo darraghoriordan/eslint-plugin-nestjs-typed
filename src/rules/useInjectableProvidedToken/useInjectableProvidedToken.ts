@@ -40,7 +40,6 @@ const rule = createRule<[], "useInjectableProvidedToken">({
         hasSuggestions: false,
         type: "problem",
     },
-    defaultOptions: [],
     create(context) {
         return {
             // Check for app.get(APP_*) calls

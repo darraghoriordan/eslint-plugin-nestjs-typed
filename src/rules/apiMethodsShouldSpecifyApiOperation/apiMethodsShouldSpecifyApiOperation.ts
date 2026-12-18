@@ -1,3 +1,4 @@
+import {httpMethodDecoratorNames} from "../../utils/decorators.js";
 import {TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
@@ -7,7 +8,7 @@ export const shouldUseApiResponseDecorator = (
 ): boolean => {
     const hasApiMethodDecorator = typedTokenHelpers.nodeHasDecoratorsNamed(
         node,
-        ["Get", "Post", "Put", "Delete", "Patch", "Options", "Head", "All"]
+        httpMethodDecoratorNames
     );
 
     const hasApiOperationDecorator = typedTokenHelpers.nodeHasDecoratorsNamed(
@@ -32,7 +33,6 @@ const rule = createRule<[], "shouldSpecifyApiOperation">({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {

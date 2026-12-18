@@ -1,3 +1,4 @@
+import {httpMethodDecoratorNames} from "../../utils/decorators.js";
 import {TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
@@ -5,7 +6,7 @@ import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
 export const apiMethodsShouldBeGuarded = (node: TSESTree.MethodDefinition) => {
     const hasApiMethodDecorator = typedTokenHelpers.nodeHasDecoratorsNamed(
         node,
-        ["Get", "Post", "Put", "Delete", "Patch", "Options", "Head", "All"]
+        httpMethodDecoratorNames
     );
 
     const hasUseGuardsDecorator = typedTokenHelpers.nodeHasDecoratorsNamed(
@@ -53,7 +54,6 @@ const rule = createRule<[], "apiMethodsShouldBeGuarded">({
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
     create(context) {
         return {
             MethodDefinition(node: TSESTree.MethodDefinition): void {

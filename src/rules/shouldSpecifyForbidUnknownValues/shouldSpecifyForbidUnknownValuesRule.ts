@@ -1,81 +1,39 @@
 import {TSESTree, AST_NODE_TYPES} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
-import {ASTUtils} from "@typescript-eslint/utils";
+import {findProperty} from "../../utils/ast.js";
 
-export const isValidationPipeNewExpression = (node: TSESTree.Node): boolean => {
-    const newExpression = node as TSESTree.NewExpression;
-    if (newExpression.callee.type !== AST_NODE_TYPES.Identifier) {
-        return false;
-    }
-    return newExpression.callee.name === "ValidationPipe";
-};
-export const checkObjectExpression = (
-    os: TSESTree.ObjectExpression
-): boolean => {
-    if (!os) {
-        return false;
-    }
-    // eslint-disable-next-line @typescript-eslint/non-nullable-type-assertion-style
-    const forbidUnknownValuesProperty = os.properties
-        .filter(ASTUtils.isNodeOfType(TSESTree.AST_NODE_TYPES.Property))
-        .find(
-            (p) => (p.key as TSESTree.Identifier).name === "forbidUnknownValues"
-        ) as TSESTree.Property;
-    // property is not present. this is wrong.
-    if (os && !forbidUnknownValuesProperty) {
-        return true;
-    }
-    // property is explicitly false. this is wrong.
-    const isPropertyValueExplicitlyFalse =
-        (forbidUnknownValuesProperty.value as TSESTree.Literal).raw === "false";
-    if (isPropertyValueExplicitlyFalse) {
-        return true;
-    }
-    // otherwise ignore this. we don't know the value.
-    return false;
-};
-
-export const shouldTriggerNewExpressionHasProperty = (
-    node: TSESTree.Node
-): boolean => {
-    // only look at ValidationPipe expressions
-    if (!isValidationPipeNewExpression(node)) {
-        return false;
-    }
-    const newExpression = node as TSESTree.NewExpression;
-    // the default new ValidationPipe() seems to prevent the attack so we ignore calls with no parameters
-    // we also ignore parameters that are not explicit object expressions
-    // or if the properties are spread
+function checkObjectExpression(options: TSESTree.ObjectExpression): boolean {
     if (
-        newExpression.arguments.length === 0 ||
-        newExpression.arguments[0].type !==
-            TSESTree.AST_NODE_TYPES.ObjectExpression ||
-        newExpression.arguments[0].properties.some(
-            ASTUtils.isNodeOfType(TSESTree.AST_NODE_TYPES.SpreadElement)
+        options.properties.some(
+            (p) => p.type === AST_NODE_TYPES.SpreadElement || p.computed
         )
-    ) {
+    )
         return false;
-    }
-    const argument = newExpression?.arguments[0];
-
-    return checkObjectExpression(argument);
-};
+    const value = findProperty(options, "forbidUnknownValues")?.value;
+    return (
+        !value ||
+        (value.type === AST_NODE_TYPES.Literal && value.value === false)
+    );
+}
 
 export const shouldTriggerForVariableDeclaratorExpression = (
     node: TSESTree.VariableDeclarator
 ): boolean => {
-    // if the developer hasn't annotated the object we can't continue to check these rules correctly (we don't know if anonymous objects need to have any props)
-    const variableDeclarator = node;
-    const asExpression = variableDeclarator.init as TSESTree.TSAsExpression;
-    const typeAnnotation =
-        asExpression?.typeAnnotation as TSESTree.TSTypeReference;
-    const typeName = typeAnnotation?.typeName as TSESTree.Identifier;
-    if (typeName?.name !== "ValidationPipeOptions") {
-        return false;
-    }
-    // otherwise check the object expression is what we want
-    return checkObjectExpression(
-        asExpression.expression as TSESTree.ObjectExpression
+    const init = node.init;
+    const assertion =
+        init?.type === AST_NODE_TYPES.TSAsExpression ||
+        init?.type === AST_NODE_TYPES.TSSatisfiesExpression
+            ? init
+            : undefined;
+    const annotation =
+        assertion?.typeAnnotation ?? node.id.typeAnnotation?.typeAnnotation;
+    const options = assertion?.expression ?? init;
+    return (
+        annotation?.type === AST_NODE_TYPES.TSTypeReference &&
+        annotation.typeName.type === AST_NODE_TYPES.Identifier &&
+        annotation.typeName.name === "ValidationPipeOptions" &&
+        options?.type === AST_NODE_TYPES.ObjectExpression &&
+        checkObjectExpression(options)
     );
 };
 
@@ -87,21 +45,23 @@ const rule = createRule<[], "shouldSpecifyForbidUnknownValues">({
                 "ValidationPipe should use forbidUnknownValues: true to prevent attacks. See https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-18413",
         },
         messages: {
-            shouldSpecifyForbidUnknownValues: `ValidationPipe should use forbidUnknownValues: true to prevent attacks if setting you're setting any options. See https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-18413`,
+            shouldSpecifyForbidUnknownValues: `Set forbidUnknownValues to true when configuring ValidationPipe.`,
         },
         schema: [],
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {
-            NewExpression(node: TSESTree.NewExpression): void {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                const result = shouldTriggerNewExpressionHasProperty(node);
-
-                if (result) {
+            NewExpression(node) {
+                const options = node.arguments[0];
+                if (
+                    node.callee.type === AST_NODE_TYPES.Identifier &&
+                    node.callee.name === "ValidationPipe" &&
+                    options?.type === AST_NODE_TYPES.ObjectExpression &&
+                    checkObjectExpression(options)
+                ) {
                     context.report({
                         node: node,
                         messageId: "shouldSpecifyForbidUnknownValues",
@@ -110,11 +70,7 @@ const rule = createRule<[], "shouldSpecifyForbidUnknownValues">({
             },
 
             VariableDeclarator(node: TSESTree.VariableDeclarator): void {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
-                const result =
-                    shouldTriggerForVariableDeclaratorExpression(node);
-
-                if (result) {
+                if (shouldTriggerForVariableDeclaratorExpression(node)) {
                     context.report({
                         node: node,
                         messageId: "shouldSpecifyForbidUnknownValues",

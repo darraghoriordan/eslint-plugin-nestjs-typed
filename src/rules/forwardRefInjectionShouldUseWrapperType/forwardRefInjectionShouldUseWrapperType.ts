@@ -72,7 +72,6 @@ const rule = createRule<[], "useWrapperType">({
         hasSuggestions: false,
         type: "problem",
     },
-    defaultOptions: [],
     create(context) {
         const program = context.sourceCode.parserServices?.program;
         const compilerOptions = program?.getCompilerOptions();

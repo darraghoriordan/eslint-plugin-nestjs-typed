@@ -14,6 +14,11 @@ export const standardDecoratorsToValidate = ["Controller", "Injectable"];
 const rule = createRule<NoDuplicateDecoratorsOptions, "noDuplicateDecorators">({
     name: "no-duplicate-decorators",
     meta: {
+        defaultOptions: [
+            {
+                customList: new Array<string>(),
+            },
+        ],
         docs: {
             description:
                 "Some decorators should only be used once on a property or class. This rule enforces that.",
@@ -43,11 +48,6 @@ const rule = createRule<NoDuplicateDecoratorsOptions, "noDuplicateDecorators">({
         hasSuggestions: true,
         type: "suggestion",
     },
-    defaultOptions: [
-        {
-            customList: new Array<string>(),
-        },
-    ],
 
     create(context) {
         const {sourceCode} = context;

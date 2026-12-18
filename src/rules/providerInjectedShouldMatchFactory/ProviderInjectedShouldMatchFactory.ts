@@ -1,71 +1,36 @@
-import {TSESTree} from "@typescript-eslint/utils";
+import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
 
-//import util from "util";
-import {nestProviderAstParser} from "../../utils/nestModules/nestProviderAstParser.js";
-
-const isNestProvider = (node: TSESTree.VariableDeclarator): boolean => {
-    // should be a nest provider - note this doesn't check the Provider used is an import actually from nest. Assumes nest Provider. Will change if this is annoying:)
-    // edit 03/06/2023 - it was annoying and someone complained on github so I added a check for a "useFactory" property on the Provider declaration
-    const isNestProvider =
-        (
-            (node.id.typeAnnotation?.typeAnnotation as TSESTree.TSTypeReference)
-                ?.typeName as TSESTree.Identifier
-        )?.name === "Provider" &&
-        // and there is a useFactory property in the declaration
-        nestProviderAstParser.findProvideProperty(node, "useFactory");
-
-    if (!isNestProvider) {
-        return false;
-    }
-    return true;
-};
-const isNestProviderWithFactory = (
-    node: TSESTree.ObjectExpression
-): boolean => {
-    // should be a nest provider - note this doesn't check the Provider used is an import actually from nest. Assumes nest Provider. Will change if this is annoying:)
-    // edit 03/06/2023 - it was annoying and someone complained on github so I added a check for a "useFactory" property on the Provider declaration
-    const isNestProvider =
-        // and there is a useFactory property in the declaration
-        nestProviderAstParser.findProvideProperty(node, "useFactory");
-
-    if (!isNestProvider) {
-        return false;
-    }
-    return true;
-};
+import {findProperty} from "../../utils/ast.js";
 
 export const hasMismatchedInjected = (
-    node: TSESTree.VariableDeclarator | TSESTree.ObjectExpression
+    node: TSESTree.ObjectExpression
 ): boolean => {
-    const factory = nestProviderAstParser.findProvideProperty(
-        node,
-        "useFactory"
-    )?.value;
-
-    // The arity of a referenced factory cannot be determined from this object.
-    // Skip it instead of crashing the entire lint run.
+    // Spreads may supply or override either property.
     if (
-        factory?.type !== TSESTree.AST_NODE_TYPES.ArrowFunctionExpression &&
-        factory?.type !== TSESTree.AST_NODE_TYPES.FunctionExpression
-    ) {
+        node.properties.some(
+            (p) => p.type === AST_NODE_TYPES.SpreadElement || p.computed
+        )
+    )
         return false;
-    }
-
-    const factoryParameterCount = factory.params.length;
-
-    // Count number of injected params
-    const injectedParameter = nestProviderAstParser.findProvideProperty(
-        node,
-        "inject"
-    )?.value as unknown as TSESTree.ArrayExpression;
-
-    const injectedParameterCount = injectedParameter
-        ? injectedParameter.elements.length
-        : 0;
-
-    // is there a mismatch?
-    return injectedParameterCount !== factoryParameterCount;
+    const factory = findProperty(node, "useFactory")?.value;
+    if (
+        factory?.type !== AST_NODE_TYPES.ArrowFunctionExpression &&
+        factory?.type !== AST_NODE_TYPES.FunctionExpression
+    )
+        return false;
+    if (factory.params.some((p) => p.type === AST_NODE_TYPES.RestElement))
+        return false;
+    const injected = findProperty(node, "inject")?.value;
+    if (!injected) return factory.params.length !== 0;
+    if (
+        injected.type !== AST_NODE_TYPES.ArrayExpression ||
+        injected.elements.some(
+            (item) => item?.type === AST_NODE_TYPES.SpreadElement
+        )
+    )
+        return false;
+    return injected.elements.length !== factory.params.length;
 };
 
 const rule = createRule<[], "mainMessage">({
@@ -81,17 +46,13 @@ const rule = createRule<[], "mainMessage">({
         schema: [],
         type: "problem",
     },
-    defaultOptions: [],
 
     create(context) {
         return {
-            "Decorator Property:has(Identifier[name=providers]) > ArrayExpression > ObjectExpression"(
+            "Decorator Property[key.name=providers] > ArrayExpression > ObjectExpression"(
                 node: TSESTree.ObjectExpression
             ): void {
-                if (
-                    isNestProviderWithFactory(node) &&
-                    hasMismatchedInjected(node)
-                ) {
+                if (hasMismatchedInjected(node)) {
                     context.report({
                         node: node,
                         messageId: "mainMessage",
@@ -99,7 +60,14 @@ const rule = createRule<[], "mainMessage">({
                 }
             },
             VariableDeclarator(node: TSESTree.VariableDeclarator): void {
-                if (isNestProvider(node) && hasMismatchedInjected(node)) {
+                const annotation = node.id.typeAnnotation?.typeAnnotation;
+                if (
+                    annotation?.type === AST_NODE_TYPES.TSTypeReference &&
+                    annotation.typeName.type === AST_NODE_TYPES.Identifier &&
+                    annotation.typeName.name === "Provider" &&
+                    node.init?.type === AST_NODE_TYPES.ObjectExpression &&
+                    hasMismatchedInjected(node.init)
+                ) {
                     context.report({
                         node: node,
                         messageId: "mainMessage",

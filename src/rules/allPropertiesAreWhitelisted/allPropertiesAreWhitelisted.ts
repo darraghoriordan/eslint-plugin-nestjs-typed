@@ -11,6 +11,11 @@ type Options = [
 const rule = createRule<Options, "missing-property-decorator">({
     name: "all-properties-are-whitelisted",
     meta: {
+        defaultOptions: [
+            {
+                additionalDecorators: [],
+            },
+        ],
         docs: {
             description: "Enforce all properties are whitelisted",
         },
@@ -36,11 +41,6 @@ const rule = createRule<Options, "missing-property-decorator">({
             },
         ],
     },
-    defaultOptions: [
-        {
-            additionalDecorators: [],
-        },
-    ],
     create: function (context) {
         const {additionalDecorators = []} = context.options[0] || {};
 

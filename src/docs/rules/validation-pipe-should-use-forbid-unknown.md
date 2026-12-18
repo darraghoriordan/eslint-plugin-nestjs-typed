@@ -1,12 +1,6 @@
-### Rule: validation-pipe-should-forbid-unknown
+### Rule: validation-pipe-should-use-forbid-unknown
 
-This checks when if you are setting ValidationPipe parameters you set forbidUnknownValues to true.
-
-The rule is ignored if you use a spread operator to pass options to the validation pipe constructor.
-
-There is a CVE for class-transformer when using random javascript objects. You need to be careful about configuring the ValidationPipe in NestJs. See
-https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2019-18413
-https://github.com/typestack/class-validator/issues/438
+Set `forbidUnknownValues` to `true` in a literal options object passed to `new ValidationPipe()`. The rule also checks object literals declared with `: ValidationPipeOptions`, `as ValidationPipeOptions` or `satisfies ValidationPipeOptions`. It skips spreads, computed keys and dynamic options.
 
 e.g. this PASSES because the property is set
 
@@ -29,11 +23,11 @@ this FAILS because property is set to false
 
 ```ts
 const validationPipeB = new ValidationPipe({
-    forbidNonWhitelisted: false,
+    forbidUnknownValues: false,
 });
 ```
 
-this PASSES because the default values seem to work ok
+Calls without an options object are outside the scope of this rule.
 
 ```ts
 const validationPipeB = new ValidationPipe();

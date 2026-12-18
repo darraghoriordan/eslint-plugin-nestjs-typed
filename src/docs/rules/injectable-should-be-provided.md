@@ -1,14 +1,12 @@
 ### Rule: injectable-should-be-provided
 
-Checks that a class marked with `@Injectable` is injected somewhere in a module or used in a provider.
+An `@Injectable()` class needs at least one provider registration. A `@Controller()` class needs to appear in at least one module's `controllers` array. Multiple registrations are allowed. The rule does not check whether a particular consuming module imports the provider.
 
-This rule will also check that you only have the injectable provided once exactly. (Thanks  [floydnant](https://github.com/floydnant))
+The rule checks all module declarations in a file and recognises class identifiers, inline providers such as `{provide: "CACHE", useClass: CacheService}`, and exported provider objects. It uses TypeScript to distinguish classes with the same name when the import resolves in the current project. Otherwise, it matches names.
 
-NestJS will catch these at runtime but I prefer to get a nudge during development in my IDE. This will only check if the service is injected once. It won't check that the correct things are injected to the correct modules. So you might still get occasional runtime issues if you forget to import a module.
+The first relevant class triggers a scan. In editors, linted changes update the index immediately. New files and other external edits are picked up on a later lookup, at most once every five seconds. If a candidate module cannot be read or parsed, the rule delays reporting missing registrations until the scan succeeds.
 
-Fails if a thing marked as `@Injectable` is not in the `providers` of a module or `provides` in a provider.
-
-This rule only works with ArrayExpression assignment for the lists of providers. e.g.
+Use literal arrays for module metadata. The rule does not follow variables or imported arrays.
 
 ```
 // This works ok. We assign an array directly to the providers
@@ -32,7 +30,7 @@ const providers = [ExampleProviderIncludedInModule];
 export class ProviderArrayModule {}
 ```
 
-There is some additional configuration you can (and should!) provide for this rule. This is the default setting. You should over ride this with your src directory and any strings to filter out from paths (note that the `filterFromPaths` are NOT globs - just matched strings).
+Set `src` to source directories or globs relative to ESLint's working directory. Keep the scope narrow to reduce the first scan. The `filterFromPaths` entries are regular expressions matched against full paths. The recommended preset uses these options.
 
 ```ts
     "@darraghor/nestjs-typed/injectable-should-be-provided": [

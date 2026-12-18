@@ -1,44 +1,5 @@
-import {AST_NODE_TYPES, TSESTree} from "@typescript-eslint/utils";
 import {createRule} from "../../utils/createRule.js";
-import {typedTokenHelpers} from "../../utils/typedTokenHelpers.js";
-import ArraySetResultModel from "./arraySetResultModel.js";
-
-export const shouldSetArrayProperty = (
-    node: TSESTree.PropertyDefinition
-): ArraySetResultModel => {
-    const decorators = typedTokenHelpers.getDecoratorsNamed(node, [
-        "ValidateNested",
-    ]);
-
-    if (decorators.length === 0) {
-        return new ArraySetResultModel(false, false);
-    }
-
-    const firstArgumentToDecorator = (
-        decorators[0].expression as TSESTree.CallExpression
-    ).arguments[0] as TSESTree.ObjectExpression;
-
-    const hasEachSetInOptions =
-        typedTokenHelpers.getPropertyValueEqualsExpected(
-            firstArgumentToDecorator,
-            "each",
-            true
-        );
-    // handle string[] or Array<string>
-    const isArrayType =
-        (
-            (node.typeAnnotation?.typeAnnotation as TSESTree.TSTypeReference)
-                .typeName as TSESTree.Identifier
-        )?.name === "Array";
-    const isTypescriptArrayType =
-        node.typeAnnotation?.typeAnnotation.type === AST_NODE_TYPES.TSArrayType;
-    const isAnArrayLikeType = isArrayType || isTypescriptArrayType;
-
-    return new ArraySetResultModel(
-        isAnArrayLikeType && !hasEachSetInOptions,
-        !isAnArrayLikeType && hasEachSetInOptions
-    );
-};
+import {requiredArrayFlag} from "../../utils/arrayDecorator.js";
 
 const rule = createRule<
     [],
@@ -58,27 +19,23 @@ const rule = createRule<
         hasSuggestions: false,
         type: "suggestion",
     },
-    defaultOptions: [],
 
     create(context) {
         return {
-            PropertyDefinition: (node: TSESTree.Node) => {
-                const shouldSetArrayResults = shouldSetArrayProperty(
-                    node as TSESTree.PropertyDefinition
+            PropertyDefinition(node) {
+                const shouldSetFlag = requiredArrayFlag(
+                    node,
+                    context.sourceCode.parserServices,
+                    ["ValidateNested"],
+                    "each"
                 );
-
-                if (shouldSetArrayResults.isArrayShouldBeSetFalse) {
+                if (shouldSetFlag !== undefined)
                     context.report({
-                        node: node,
-                        messageId: "shouldSetEachPropertyFalse",
+                        node,
+                        messageId: shouldSetFlag
+                            ? "shouldSetEachPropertyTrue"
+                            : "shouldSetEachPropertyFalse",
                     });
-                }
-                if (shouldSetArrayResults.isArrayShouldBeSetTrue) {
-                    context.report({
-                        node: node,
-                        messageId: "shouldSetEachPropertyTrue",
-                    });
-                }
             },
         };
     },

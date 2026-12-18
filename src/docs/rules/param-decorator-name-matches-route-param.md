@@ -2,9 +2,7 @@
 
 This rule will verify you have entered a `Param("name")` that has a matching url parameter in a `@Controller()` or method decorator (like `@Get()` or `@Post()`)
 
-NOTE: nestjs allows for fuzzy matching params in paths with `_+?()*` as regex params. This rule doesn't support parsing paths with regex so we will ignore any routes with these characters in them.
-
-This rule also doesn't support variables or template strings. It will only work with single or double quoted strings.
+The rule checks string literals and arrays of strings, including `@Controller({path: ["users/:id", "people/:id"]})`. Underscores are ordinary path characters. Dynamic paths and patterns containing `+?()*{}` are skipped.
 
 this PASSES because the uuid param is in the `Get()` decorator
 
